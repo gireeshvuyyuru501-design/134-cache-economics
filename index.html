@@ -1,0 +1,50 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Cache Economics</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1150px;padding:30px;background:#0b1120;color:#f3f6ff;font:16px system-ui;--accent:#c6a4ff}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #30415a;padding-bottom:20px}b,small{font: bold 13px monospace;color:var(--accent);letter-spacing:1px}h1{font-size:44px;letter-spacing:-2px;margin:25px 0 5px}p,label,th{color:#abbcd4}article,section{background:#121e33;padding:20px;border:1px solid #283955;border-radius:15px;margin:8px 0}article,label{flex:1}strong{display:block;font-size:32px;margin-top:10px;font-variant-numeric:tabular-nums}button,input,.file{background:#203450;color:white;border:1px solid #435570;border-radius:8px;padding:11px;font:14px system-ui;cursor:pointer}button:hover,.file:hover{border-color:white}input{display:block;width:100%;margin-top:5px}button:first-child,button[type=submit]{background:var(--accent);color:#071321;font-weight:bold}svg{width:100%;height:160px;margin-top:12px}table{width:100%;text-align:left;font:14px monospace}td,th{padding:9px;border-top:1px solid #293954}section{overflow:auto}form{margin-top:16px}#note{color:#ffb582}footer{color:#91a3bc;font-size:13px;margin:20px 0}
+</style>
+<header><b>◈ &nbsp; FIELD LAB &nbsp; / &nbsp; PROJECT 134</b><small id="state"></small></header>
+<h1>Cache Economics</h1><p>Compare cache savings against a target hit rate.</p>
+<div class=row><div><button id=run>Start replay</button> <button id=shock>Stress test</button> <button id=reset>Reset</button></div><div><label class=file>Load CSV<input hidden style="display:none" type=file id=file accept=".csv"></label> <button id=save>Export log</button></div></div>
+<div class=row id=cards></div>
+<section><div class=row><b>EXCESS COST USD &nbsp; / &nbsp; LAST 60 EVENTS</b><small>REVIEW ABOVE 3</small></div><svg viewBox="0 0 1000 160" preserveAspectRatio="none" id=plot></svg><div id=message></div></section>
+<form class=row id=entry></form><p id=note role=alert></p>
+<section><div class=row><b>EVENT LOG</b><small id=count></small></div><table><thead id=head></thead><tbody id=rows></tbody></table></section>
+<footer>Girish Vuyyuru &nbsp; • &nbsp; Local analytics &nbsp; • &nbsp; Synthetic examples &nbsp; • &nbsp; MIT</footer>
+<script src="engine.js"></script><script>
+const el=id=>document.getElementById(id),labels='requests,hits,cost per miss USD'.split(','),metrics='Hit %,Saved USD,Excess cost USD'.split(','),base=[1000,940,.02],stress=[1000,600,.02],limit=3
+let log=[],memory={},timer,source='Sample'
+const fmt=v=>v==null?'—':+v.toFixed(4)
+el('entry').innerHTML=labels.map((x,i)=>'<label>'+x+'<input required type=number step=any value="'+base[i]+'"></label>').join('')+'<button type=submit>Add event</button>'
+el('head').innerHTML='<tr>'+['#',...labels,...metrics,'Status'].map(x=>'<th>'+x+'</th>').join('')+'</tr>'
+function add(v){
+ let values=score(v,memory),bad=values[2]>limit
+ log.push([log.length?log.at(-1)[0]+1:1,...v,...values,bad?'Review':'OK'])
+ if(log.length>1000)log.shift()
+}
+function draw(){
+ let last=log.at(-1), data=log.slice(-60).map(x=>x.at(-2)),top=Math.max(1,limit,...data)*1.12,y=x=>145-130*x/top
+ el('state').textContent=source+' • '+(timer?'RUNNING':'PAUSED')
+ el('cards').innerHTML=metrics.map((x,i)=>'<article>'+x+'<strong>'+(!last?'—':fmt(last.at(i-4)))+'</strong></article>').join('')
+ el('plot').innerHTML=[15,48,81,114,145].map(n=>'<path stroke="#30425d" d="M0 '+n+'h1000"/>').join('')+'<path stroke="#ffb582" stroke-dasharray="6 6" d="M0 '+y(limit)+'h1000"/>'+data.map((x,i)=>'<rect rx="3" x="'+(i*16.66)+'" y="'+y(x)+'" width="12" height="'+Math.max(2,145-y(x))+'" fill="'+(x>limit?'#ff996c':'#c6a4ff')+'"/>').join('')
+ el('message').textContent=!last?'Waiting for input':last.at(-1)=='Review'?'Review • Review eviction and key reuse':'Within demo threshold'
+ el('count').textContent=log.length+' RETAINED'
+ el('rows').innerHTML=log.slice(-6).reverse().map(r=>'<tr>'+r.map(v=>'<td>'+(typeof v=='string'?v:fmt(v))+'</td>').join('')+'</tr>').join('')
+ el('run').textContent=timer?'Pause':'Start replay'
+}
+function sample(i){let v=base.slice();v[1]+=i%30;if(i%19===6)v=stress.slice();add(v)}
+function stop(){clearInterval(timer);timer=null;el('note').textContent='';draw()}
+el('run').onclick=()=>{if(timer)return stop();source='Synthetic';timer=setInterval(()=>{sample(log.at(-1)?.[0]||0);draw()},1000);draw()}
+el('reset').onclick=()=>{memory={};log=[];source='Manual';stop()}
+el('shock').onclick=()=>{stop();source='Synthetic stress';for(let i=0;i<(134===143?1:4);i++)add(stress);draw()}
+el('entry').onsubmit=e=>{e.preventDefault();stop();try{add([...document.querySelectorAll('form input')].map(x=>x.valueAsNumber));source='Manual';draw()}catch(err){el('note').textContent=err.message}}
+el('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;stop();e.target.value='';try{
+ if(f.size>100000)throw Error('100 KB maximum')
+ let [h,...lines]=(await f.text()).trim().split(/\r?\n/)
+ if(h!==labels.join(',')||!lines.length||lines.length>1000)throw Error('Use sample.csv header and 1–1000 rows')
+ let input=lines.map(l=>l.split(',').map(x=>x.trim()?Number(x):NaN)),test={}
+ input.forEach(v=>score(v,test));stop();memory={};log=[];source='CSV';input.forEach(add);draw()
+}catch(err){el('note').textContent=err.message}}
+el('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['event',...labels,...metrics,'status'].join(',')+'\n'+log.map(r=>r.join(',')).join('\n')]));a.download='134-report.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+for(let i=0;i<40;i++)sample(i)
+draw()
+</script>
